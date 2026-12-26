@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anupassana</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f9fc;
+    --card: #fff;
+    --ink: #14213d;
+    --line: #5c6b84;
+    --main: #0b5cad;
+    --on: #fff;
+    --hint: #8a4b00;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1624;
+      --card: #19233a;
+      --ink: #f1f5fb;
+      --line: #93a4c3;
+      --main: #8cc4ff;
+      --on: #08182e;
+      --hint: #ffc266;
+    }
+  }
+
+  body {
+    font-family: system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: 1.25rem 1rem 3rem;
+    line-height: 1.6;
+  }
+
+  h1 {
+    margin: 0;
+    color: var(--main);
+  }
+
+  .subtitle {
+    margin: .15rem 0 .9rem;
+    opacity: .85;
+  }
+
+  section,
+  #feedback {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 1rem;
+    margin-top: 1rem;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  button,
+  select,
+  textarea,
+  input {
+    font: inherit;
+    max-width: 100%;
+  }
+
+  button,
+  select {
+    min-height: 44px;
+    border-radius: 10px;
+  }
+
+  button {
+    border: 2px solid var(--main);
+    background: var(--main);
+    color: var(--on);
+    padding: .4rem 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    margin: .25rem .25rem .25rem 0;
+  }
+
+  button.plain,
+  .mode[aria-pressed="false"] {
+    background: transparent;
+    color: var(--main);
+  }
+
+  button:disabled {
+    opacity: .5;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--hint);
+    outline-offset: 2px;
+  }
+
+  textarea {
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 10px;
+    padding: .5rem;
+  }
+
+  #child,
+  #lessonText {
+    font-size: 1.2rem;
+    white-space: pre-line;
+  }
+
+  #helper {
+    border-left: 5px solid var(--hint);
+    padding-left: .75rem;
+    white-space: pre-line;
+  }
+
+  audio {
+    width: 100%;
+  }
+
+  .scroll {
+    overflow-x: auto;
+  }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  td,
+  th {
+    border: 1px solid var(--line);
+    padding: .35rem .5rem;
+    text-align: left;
+  }
+</style>
+
+<h1>Anupassana (अनुपस्सना)</h1>
+<p class="subtitle">Watch your understanding grow.</p>
+
+<div role="group" aria-label="Choose a mode">
+  <button class="mode" id="modeTeach" aria-pressed="true">Learn</button>
+  <button class="mode" id="modeLearn" aria-pressed="false">Teach me</button>
+</div>
+
+<section id="setup">
+  <p><label>My language
+      <select id="lang">
+        <option value="en-IN">English</option>
+        <option value="hi-IN">हिन्दी</option>
+        <option value="kn-IN">ಕನ್ನಡ</option>
+        <option value="te-IN">తెలుగు</option>
+        <option value="ta-IN">தமிழ்</option>
+      </select></label></p>
+  <p><label>Upload an English page (photo or PDF)<br>
+      <input type="file" id="page" accept="image/png,image/jpeg,application/pdf"></label></p>
+  <p><label>Or paste text<br><textarea id="text" rows="5"></textarea></label></p>
+  <button id="start">Start teaching</button>
+</section>
+
+<section id="lesson" hidden>
+  <h2>Your lesson</h2>
+  <p id="lessonText"></p>
+  <audio id="lessonAudio" controls></audio>
+  <button id="teachBack">Now I will teach it back</button>
+</section>
+
+<section id="teach" hidden>
+  <h2>Your curious learner asks</h2>
+  <p id="child" aria-live="polite"></p>
+  <audio id="audio" controls></audio>
+  <div id="answer">
+    <p><label>How sure are you?
+        <select id="sure">
+          <option value="">Pick 1 to 5</option>
+          <option>1</option>
+          <option>2</option>
+          <option>3</option>
+          <option>4</option>
+          <option>5</option>
+        </select></label></p>
+    <button id="record">Start speaking</button>
+    <p><label>Or type your answer<br><textarea id="typed" rows="2"></textarea></label></p>
+    <button class="plain" id="send">Send typed answer</button>
+  </div>
+  <div id="feedback" aria-live="polite" hidden>
+    <p id="said"></p>
+    <p id="helper"></p>
+  </div>
+  <div class="scroll">
+    <table id="progress" hidden>
+      <thead></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<p id="status" role="status"></p>
+<button class="plain" onclick="location.reload()">New topic</button>
+
+<script>
+  const el = id => document.getElementById(id);
+  const words = { right: "Right", wrong: "Wrong", missed: "Missed", later: "Not asked yet" };
+  let mode = "teach", source = "", points = [], got = [], tries = [], target = 0, recorder, busy = false;
+
+  function setMode(m) {
+    mode = m;
+    el("modeTeach").setAttribute("aria-pressed", m === "teach");
+    el("modeLearn").setAttribute("aria-pressed", m === "learn");
+    el("start").textContent = m === "teach" ? "Start teaching" : "Teach me this";
+    el("setup").hidden = false;
+    el("lesson").hidden = el("teach").hidden = true;
+  }
+  el("modeTeach").onclick = () => setMode("teach");
+  el("modeLearn").onclick = () => setMode("learn");
+
+  const lock = on => document.querySelectorAll("#start,#teachBack,#send,#record,.mode").forEach(b => b.disabled = on);
+
+  async function post(url, form) {
+    if (busy) return null;
+    busy = true;
+    lock(true);
+    el("status").textContent = "Thinking...";
+    try {
+      const res = await fetch(url, { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong.");
+      el("status").textContent = "";
+      return data;
+    } catch (e) {
+      el("status").textContent = e.message + " Please try again.";
+      return null;
+    } finally {
+      busy = false;
+      lock(false);
+    }
+  }
+
+  function play(id, b64) {
+    const a = el(id);
+    a.hidden = !b64;
+    if (b64) {
+      a.src = "data:audio/wav;base64," + b64;
+      a.play().catch(() => { });
+    }
+  }
+
+  function setupForm(text) {
+    const form = new FormData();
+    form.append("lang", el("lang").value);
+    form.append("text", text ?? el("text").value);
+    if (text === undefined && el("page").files[0]) form.append("page", el("page").files[0]);
+    return form;
+  }
+
+  async function startTeaching(text) {
+    const data = await post("/start", setupForm(text));
+    if (!data) return;
+    points = data.points;
+    got = [];
+    tries = [];
+    target = data.target_idx ?? 0;
+    el("setup").hidden = el("lesson").hidden = true;
+    el("lessonAudio").pause();
+    el("teach").hidden = el("answer").hidden = false;
+    el("feedback").hidden = el("progress").hidden = true;
+    el("child").textContent = data.question;
+    play("audio", data.audio);
+  }
+
+  el("start").onclick = async () => {
+    if (mode === "teach") return startTeaching();
+    const data = await post("/lesson", setupForm());
+    if (!data) return;
+    source = data.text;
+    el("setup").hidden = true;
+    el("lesson").hidden = false;
+    el("lessonText").textContent = data.lesson;
+    play("lessonAudio", data.audio);
+  };
+
+  el("teachBack").onclick = () => {
+    mode = "teach";
+    el("modeTeach").setAttribute("aria-pressed", true);
+    el("modeLearn").setAttribute("aria-pressed", false);
+    startTeaching(source);
+  };
+
+  async function answer(blob) {
+    if (!blob && !el("typed").value.trim()) {
+      el("status").textContent = "Type an answer first.";
+      return;
+    }
+    const asked = target;
+    const form = new FormData();
+    form.append("lang", el("lang").value);
+    form.append("points", JSON.stringify(points));
+    form.append("got", JSON.stringify(got));
+    form.append("target_idx", String(target));
+    form.append("number", tries.length + 1);
+    if (blob) form.append("voice", blob, blob.type.includes("mp4") ? "a.mp4" : "a.webm");
+    else form.append("typed", el("typed").value);
+
+    const data = await post("/try", form);
+    if (!data) return;
+
+    got = data.got;
+    target = data.target_idx ?? target;
+    const carried = data.carried || [];
+    const results = data.results.map((r, i) => r === "missed" && i !== asked ? "later" : r);
+    tries.push({ results, sure: el("sure").value });
+
+    el("feedback").hidden = false;
+    el("said").textContent = "You said: " + data.said;
+    el("helper").textContent = points.map((p, i) => {
+      const tag = words[results[i]] + (carried[i] && results[i] === "right" ? " (carried over)" : "");
+      return tag + ": " + p;
+    }).join("\n") + (data.helper ? "\n\n" + data.helper : "");
+
+    el("typed").value = el("sure").value = "";
+    el("answer").hidden = data.done;
+    el("child").textContent = data.child;
+    play("audio", data.audio);
+    drawProgress();
+  }
+
+  function row(cells, tag) {
+    const tr = document.createElement("tr");
+    for (const c of cells) {
+      const cell = document.createElement(tag);
+      cell.textContent = c;
+      tr.append(cell);
+    }
+    return tr;
+  }
+
+  function drawProgress() {
+    const table = el("progress");
+    table.hidden = false;
+    table.tHead.replaceChildren(row(["Point", ...tries.map((_, i) => "Try " + (i + 1))], "th"));
+    table.tBodies[0].replaceChildren(
+      ...points.map((p, i) => row([p, ...tries.map(t => words[t.results[i]])], "td")),
+      row(["How sure", ...tries.map(t => t.sure ? t.sure + " of 5" : "Not set")], "td")
+    );
+  }
+
+  el("send").onclick = () => answer();
+
+  el("record").onclick = async () => {
+    if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { el("status").textContent = "Please allow the microphone."; return; }
+    el("audio").pause();
+    const parts = [], current = recorder = new MediaRecorder(stream);
+    current.ondataavailable = e => parts.push(e.data);
+    current.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      el("record").textContent = "Start speaking";
+      answer(new Blob(parts, { type: current.mimeType }));
+    };
+    current.start();
+    el("record").textContent = "Stop";
+    setTimeout(() => current.state === "recording" && current.stop(), 29000);
+  };
+</script>
+
+</html>
